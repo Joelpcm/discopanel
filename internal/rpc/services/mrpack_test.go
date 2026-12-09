@@ -3,6 +3,8 @@ package services
 import (
 	"archive/zip"
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -136,5 +138,36 @@ func TestIsMrpackPath(t *testing.T) {
 		if got := isMrpackPath(name); got != want {
 			t.Errorf("isMrpackPath(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestInstallManualMrpack(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "upload.mrpack")
+	if err := os.WriteFile(src, []byte("mrpack-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dataPath := filepath.Join(dir, "server")
+	if err := os.Mkdir(dataPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &storage.ServerConfig{}
+	if err := installManualMrpack(src, dataPath, cfg); err != nil {
+		t.Fatalf("installManualMrpack: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(dataPath, "modpack.mrpack"))
+	if err != nil || string(got) != "mrpack-bytes" {
+		t.Fatalf("copied file = %q, %v", got, err)
+	}
+	if cfg.ModrinthModpack == nil || *cfg.ModrinthModpack != "/data/modpack.mrpack" {
+		t.Fatalf("ModrinthModpack = %v, want /data/modpack.mrpack", cfg.ModrinthModpack)
+	}
+	if cfg.CFModpackZip != nil {
+		t.Fatalf("CFModpackZip should not be set for .mrpack")
+	}
+
+	if err := installManualMrpack(filepath.Join(dir, "missing.mrpack"), dataPath, &storage.ServerConfig{}); err == nil {
+		t.Fatal("expected error for missing source file")
 	}
 }
